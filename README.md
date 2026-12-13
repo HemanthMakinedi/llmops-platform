@@ -4,6 +4,9 @@
 
 A production-style **LLMOps Platform** providing a centralized, provider-independent LLM Gateway with end-to-end request/trace correlation, structured JSON logging with secret redaction, SQL-backed monitoring (`P50`/`P95`/`P99`), configurable versioned cost tracking, OpenTelemetry tracing, Prometheus metrics, Grafana dashboards, and a React + TypeScript observability UI.
 
+### Problem Statement
+Production LLM applications quickly break down without unified observability: teams scatter direct vendor SDK calls across services, miss latency percentiles and error rates, fail to isolate cached savings from actual upstream spend, and accidentally leak API keys in debug logs. **LLMOps Platform** solves this with a single provider-independent gateway enforcing end-to-end correlation, secret redaction, versioned cost immutability, and real telemetry.
+
 > **Portfolio Scope (Project 1):** This repository contains Project 1 (LLMOps Platform) only and remains strictly independent from future portfolio projects.
 
 ---
@@ -239,3 +242,42 @@ See [docs/deployment.md](docs/deployment.md) for the complete reference table.
 - [x] OpenTelemetry spans, Prometheus scrape config, and Grafana provisioning are configured
 - [x] Backend (`pytest` + coverage) and Frontend (`tsc -b`, `vite build`, `vitest`) suites pass
 - [x] No API keys or secrets are logged or exposed
+
+---
+
+## Project Structure
+
+```text
+llmops-platform/
+├── backend/
+│   ├── alembic/                  # Versioned database migrations
+│   ├── app/
+│   │   ├── api/v1/               # REST endpoints (completions, logs, monitoring, cost, admin, health)
+│   │   ├── core/                 # Settings, JSON logging, recursive secret scrubbing
+│   │   ├── gateway/              # GatewayService (IDs, jittered retries, timeouts, pooling)
+│   │   ├── models/               # SQLAlchemy 2.0 ORM models (requests, pricing, errors, audit, metrics)
+│   │   ├── observability/        # OpenTelemetry spans & Prometheus metrics
+│   │   ├── providers/            # BaseProvider, MockProvider (fault sim), OpenAICompatibleProvider
+│   │   └── services/             # Logging, Monitoring (SQL aggs), Cost, Cache (Redis), Audit
+│   └── tests/                    # 78 pytest specs (unit, API, security, 10/50 concurrency)
+├── frontend/                     # React + TypeScript + Vite + Tailwind + Recharts UI
+├── docker/                       # Backend/Frontend Dockerfiles, Prometheus & Grafana provisioning
+├── docs/                         # Architecture, Lifecycle, Schema ERD, Deployment, Testing, Screenshots
+├── docker-compose.yml            # Full stack (Backend, Frontend, Postgres, Redis, Prometheus, Grafana)
+├── LICENSE
+└── README.md
+```
+
+---
+
+## Future Improvements
+
+- Add JWT / API-key RBAC enforcement around administrative pricing and configuration mutations.
+- Support SSE streaming token accounting (`stream_options={"include_usage": true}`) alongside synchronous completions.
+- Export OpenTelemetry traces directly to a Tempo/Jaeger collector in the Compose stack.
+
+---
+
+## License
+
+Distributed under the MIT License. See [`LICENSE`](LICENSE) for details.
