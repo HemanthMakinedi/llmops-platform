@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     app_version: str = "0.1.0"
     app_env: str = "development"
     app_debug: bool = False
+    api_auth_enabled: bool = False
+    api_auth_api_key: str = ""
     log_level: str = "INFO"
     api_host: str = "0.0.0.0"
     api_port: int = 8000
