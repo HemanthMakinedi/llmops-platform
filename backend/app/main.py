@@ -1,6 +1,7 @@
 """FastAPI application factory, observability initialization, and lifespan management."""
 
 import logging
+import secrets
 from contextlib import asynccontextmanager
 
 import httpx
@@ -94,6 +95,35 @@ def create_app() -> FastAPI:
             response = await call_next(request)
             span.set_attribute("http.status_code", response.status_code)
             return response
+
+    @app.middleware("http")
+    async def api_key_auth_middleware(request: Request, call_next):
+        """Optionally protect all application endpoints with a shared API key."""
+        # Let CORS handle browser preflight requests before API-key enforcement.
+        # Keep the liveness endpoint public, including its trailing-slash form.
+        if (
+            not settings.api_auth_enabled
+            or request.method == "OPTIONS"
+            or request.url.path.rstrip("/") == "/health"
+        ):
+            return await call_next(request)
+
+        configured_key = settings.api_auth_api_key
+        if not configured_key:
+            return JSONResponse(
+                status_code=503,
+                content={"detail": "API authentication is enabled but no API key is configured."},
+            )
+
+        supplied_key = request.headers.get("X-API-Key", "")
+        if not supplied_key or not secrets.compare_digest(supplied_key, configured_key):
+            return JSONResponse(
+                status_code=401,
+                headers={"WWW-Authenticate": "ApiKey"},
+                content={"detail": "A valid API key is required."},
+            )
+
+        return await call_next(request)
 
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(

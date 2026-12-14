@@ -184,3 +184,93 @@ async def test_sensitive_configuration_is_masked_across_apis_and_audit_logs(
     providers_resp = await client.get("/api/v1/providers")
     assert "api_key" not in ready_resp.text
     assert "api_key" not in providers_resp.text
+
+
+async def test_optional_api_key_middleware_protects_routes_and_keeps_liveness_public(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+    from app.core.config import Settings
+    import app.main as main_module
+
+    configured = Settings(
+        api_auth_enabled=True,
+        api_auth_api_key="test-api-key-that-is-long-enough",
+    )
+    monkeypatch.setattr(main_module, "get_settings", lambda: configured)
+    app = main_module.create_app()
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://testserver",
+    ) as client:
+        assert (await client.get("/health")).status_code == 200
+        assert (await client.get("/metrics")).status_code == 401
+        assert (
+            await client.get(
+                "/metrics",
+                headers={"X-API-Key": "incorrect-key"},
+            )
+        ).status_code == 401
+        assert (
+            await client.get(
+                "/metrics",
+                headers={"X-API-Key": configured.api_auth_api_key},
+            )
+        ).status_code == 200
+
+
+async def test_enabled_api_auth_without_configured_key_fails_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+    from app.core.config import Settings
+    import app.main as main_module
+
+    monkeypatch.setattr(
+        main_module,
+        "get_settings",
+        lambda: Settings(api_auth_enabled=True, api_auth_api_key=""),
+    )
+    app = main_module.create_app()
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://testserver",
+    ) as client:
+        response = await client.get("/metrics")
+    assert response.status_code == 503
+
+
+async def test_api_key_auth_allows_cors_preflight_and_health_trailing_slash(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+    import app.main as main_module
+
+    configured = Settings(
+        api_auth_enabled=True,
+        api_auth_api_key="test-api-key-that-is-long-enough",
+        cors_origins=["https://frontend.example"],
+    )
+    monkeypatch.setattr(main_module, "get_settings", lambda: configured)
+    app = main_module.create_app()
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://testserver",
+        follow_redirects=True,
+    ) as client:
+        preflight = await client.options(
+            "/api/v1/completions",
+            headers={
+                "Origin": "https://frontend.example",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "content-type,x-api-key",
+            },
+        )
+        health = await client.get("/health/")
+
+    assert preflight.status_code == 200
+    assert preflight.headers.get("access-control-allow-origin") == "https://frontend.example"
+    assert health.status_code == 200

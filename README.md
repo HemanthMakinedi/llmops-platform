@@ -77,6 +77,10 @@ flowchart TD
 
 ---
 
+## API Security
+
+By default, API key authentication is disabled for local development. Before exposing this service beyond a trusted local environment, enable the optional shared-key middleware with `API_AUTH_ENABLED=true` and set a strong `API_AUTH_API_KEY` secret. Send it in the `X-API-Key` header. The `/health` liveness endpoint remains public for container orchestration; other routes, including metrics, readiness, documentation, gateway, logs, and administration, require the key when enabled. If authentication is enabled without a configured key, the API fails closed with HTTP 503. Use a TLS-terminating reverse proxy and a secret manager for production deployments; this simple shared-key option is not a replacement for user identity, roles, or per-tenant authorization.
+
 ## Quickstart
 
 ### Option 1: Local Development (Zero External Services Required)
