@@ -240,3 +240,36 @@ async def test_enabled_api_auth_without_configured_key_fails_closed(
     ) as client:
         response = await client.get("/metrics")
     assert response.status_code == 503
+
+
+async def test_api_key_auth_allows_cors_preflight_and_health_trailing_slash(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+    import app.main as main_module
+
+    configured = Settings(
+        api_auth_enabled=True,
+        api_auth_api_key="test-api-key-that-is-long-enough",
+        cors_origins=["https://frontend.example"],
+    )
+    monkeypatch.setattr(main_module, "get_settings", lambda: configured)
+    app = main_module.create_app()
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://testserver",
+    ) as client:
+        preflight = await client.options(
+            "/api/v1/completions",
+            headers={
+                "Origin": "https://frontend.example",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "content-type,x-api-key",
+            },
+        )
+        health = await client.get("/health/")
+
+    assert preflight.status_code == 200
+    assert preflight.headers.get("access-control-allow-origin") == "https://frontend.example"
+    assert health.status_code == 200
