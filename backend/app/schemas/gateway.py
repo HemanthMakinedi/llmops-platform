@@ -36,6 +36,13 @@ class CompletionRequest(BaseModel):
         description="Simulate a provider omitting token usage metadata (MockProvider only).",
     )
 
+    @field_validator("prompt")
+    @classmethod
+    def validate_prompt_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Prompt must contain non-whitespace characters.")
+        return value
+
 
 class TokenUsageResponse(BaseModel):
     """Normalized token usage block; never fabricates unavailable usage."""
