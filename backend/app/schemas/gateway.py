@@ -3,7 +3,7 @@
 from decimal import Decimal
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.providers.base import FaultSimulationType
 
@@ -35,6 +35,13 @@ class CompletionRequest(BaseModel):
         default=False,
         description="Simulate a provider omitting token usage metadata (MockProvider only).",
     )
+
+    @field_validator("prompt")
+    @classmethod
+    def validate_prompt_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Prompt must contain non-whitespace characters.")
+        return value
 
 
 class TokenUsageResponse(BaseModel):

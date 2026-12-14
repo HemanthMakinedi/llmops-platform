@@ -300,3 +300,11 @@ async def test_post_completions_openai_compatible_end_to_end(
         "total_tokens": 12,
         "status": "available",
     }
+
+
+def test_completion_request_rejects_whitespace_only_prompt() -> None:
+    from pydantic import ValidationError
+    from app.schemas.gateway import CompletionRequest
+
+    with pytest.raises(ValidationError):
+        CompletionRequest(prompt="   \n\t")
