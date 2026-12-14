@@ -99,7 +99,13 @@ def create_app() -> FastAPI:
     @app.middleware("http")
     async def api_key_auth_middleware(request: Request, call_next):
         """Optionally protect all application endpoints with a shared API key."""
-        if not settings.api_auth_enabled or request.url.path == "/health":
+        # Let CORS handle browser preflight requests before API-key enforcement.
+        # Keep the liveness endpoint public, including its trailing-slash form.
+        if (
+            not settings.api_auth_enabled
+            or request.method == "OPTIONS"
+            or request.url.path.rstrip("/") == "/health"
+        ):
             return await call_next(request)
 
         configured_key = settings.api_auth_api_key
