@@ -259,6 +259,7 @@ async def test_api_key_auth_allows_cors_preflight_and_health_trailing_slash(
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app),
         base_url="http://testserver",
+        follow_redirects=True,
     ) as client:
         preflight = await client.options(
             "/api/v1/completions",
