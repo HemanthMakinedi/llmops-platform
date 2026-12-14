@@ -184,3 +184,59 @@ async def test_sensitive_configuration_is_masked_across_apis_and_audit_logs(
     providers_resp = await client.get("/api/v1/providers")
     assert "api_key" not in ready_resp.text
     assert "api_key" not in providers_resp.text
+
+
+async def test_optional_api_key_middleware_protects_routes_and_keeps_liveness_public(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+    from app.core.config import Settings
+    import app.main as main_module
+
+    configured = Settings(
+        api_auth_enabled=True,
+        api_auth_api_key="test-api-key-that-is-long-enough",
+    )
+    monkeypatch.setattr(main_module, "get_settings", lambda: configured)
+    app = main_module.create_app()
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://testserver",
+    ) as client:
+        assert (await client.get("/health")).status_code == 200
+        assert (await client.get("/api/v1/providers")).status_code == 401
+        assert (
+            await client.get(
+                "/api/v1/providers",
+                headers={"X-API-Key": "incorrect-key"},
+            )
+        ).status_code == 401
+        assert (
+            await client.get(
+                "/api/v1/providers",
+                headers={"X-API-Key": configured.api_auth_api_key},
+            )
+        ).status_code != 401
+
+
+async def test_enabled_api_auth_without_configured_key_fails_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+    from app.core.config import Settings
+    import app.main as main_module
+
+    monkeypatch.setattr(
+        main_module,
+        "get_settings",
+        lambda: Settings(api_auth_enabled=True, api_auth_api_key=""),
+    )
+    app = main_module.create_app()
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://testserver",
+    ) as client:
+        response = await client.get("/api/v1/providers")
+    assert response.status_code == 503
