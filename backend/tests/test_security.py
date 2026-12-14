@@ -274,3 +274,20 @@ async def test_api_key_auth_allows_cors_preflight_and_health_trailing_slash(
     assert preflight.status_code == 200
     assert preflight.headers.get("access-control-allow-origin") == "https://frontend.example"
     assert health.status_code == 200
+
+
+def test_production_settings_require_enabled_api_authentication():
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError, match="API_AUTH_ENABLED"):
+        Settings(app_env="production")
+
+    with pytest.raises(ValidationError, match="API_AUTH_API_KEY"):
+        Settings(app_env="production", api_auth_enabled=True, api_auth_api_key="")
+
+    configured = Settings(
+        app_env="production",
+        api_auth_enabled=True,
+        api_auth_api_key="production-shared-secret",
+    )
+    assert configured.api_auth_enabled is True
