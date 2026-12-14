@@ -205,19 +205,19 @@ async def test_optional_api_key_middleware_protects_routes_and_keeps_liveness_pu
         base_url="http://testserver",
     ) as client:
         assert (await client.get("/health")).status_code == 200
-        assert (await client.get("/api/v1/providers")).status_code == 401
+        assert (await client.get("/metrics")).status_code == 401
         assert (
             await client.get(
-                "/api/v1/providers",
+                "/metrics",
                 headers={"X-API-Key": "incorrect-key"},
             )
         ).status_code == 401
         assert (
             await client.get(
-                "/api/v1/providers",
+                "/metrics",
                 headers={"X-API-Key": configured.api_auth_api_key},
             )
-        ).status_code != 401
+        ).status_code == 200
 
 
 async def test_enabled_api_auth_without_configured_key_fails_closed(
@@ -238,5 +238,5 @@ async def test_enabled_api_auth_without_configured_key_fails_closed(
         transport=httpx.ASGITransport(app=app),
         base_url="http://testserver",
     ) as client:
-        response = await client.get("/api/v1/providers")
+        response = await client.get("/metrics")
     assert response.status_code == 503
