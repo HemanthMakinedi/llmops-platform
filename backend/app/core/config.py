@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import List
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parents[3]
@@ -81,6 +81,16 @@ class Settings(BaseSettings):
         if isinstance(value, list):
             return [str(origin).strip() for origin in value if str(origin).strip()]
         return ["http://localhost:5173"]
+
+    @model_validator(mode="after")
+    def require_api_auth_in_production(self) -> "Settings":
+        """Prevent accidentally starting a production deployment without API-key protection."""
+        if self.app_env.strip().lower() in {"prod", "production"}:
+            if not self.api_auth_enabled:
+                raise ValueError("API_AUTH_ENABLED must be true when APP_ENV is production.")
+            if not self.api_auth_api_key:
+                raise ValueError("API_AUTH_API_KEY must be configured when APP_ENV is production.")
+        return self
 
     @property
     def sync_database_url(self) -> str:
